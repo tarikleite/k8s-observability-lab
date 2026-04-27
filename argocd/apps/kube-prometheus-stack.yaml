@@ -1,0 +1,87 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: observability
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 65.1.1
+    helm:
+      releaseName: kube-prometheus-stack
+      valuesObject:
+        grafana:
+          adminPassword: admin
+          defaultDashboardsTimezone: browser
+          sidecar:
+            dashboards:
+              enabled: true
+            datasources:
+              enabled: true
+          additionalDataSources:
+            - name: Loki
+              uid: loki
+              type: loki
+              access: proxy
+              url: http://loki-gateway
+            - name: Tempo
+              uid: tempo
+              type: tempo
+              access: proxy
+              url: http://tempo:3100
+              jsonData:
+                tracesToLogsV2:
+                  datasourceUid: loki
+                  tags:
+                    - pod
+                    - namespace
+                    - container
+                tracesToProfiles:
+                  datasourceUid: pyroscope
+                  tags:
+                    - pod
+                    - namespace
+                    - container
+                  profileTypeId: process_cpu:cpu:nanoseconds:cpu:nanoseconds
+                serviceMap:
+                  datasourceUid: prometheus
+            - name: Pyroscope
+              uid: pyroscope
+              type: grafana-pyroscope-datasource
+              access: proxy
+              url: http://pyroscope:4040
+              jsonData:
+                minStep: 15s
+        prometheus:
+          prometheusSpec:
+            serviceMonitorNamespaceSelector: {}
+            serviceMonitorSelector: {}
+            podMonitorNamespaceSelector: {}
+            podMonitorSelector: {}
+            retention: 2d
+            resources:
+              requests:
+                cpu: 100m
+                memory: 512Mi
+              limits:
+                memory: 1Gi
+        alertmanager:
+          alertmanagerSpec:
+            resources:
+              requests:
+                cpu: 20m
+                memory: 64Mi
+              limits:
+                memory: 128Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

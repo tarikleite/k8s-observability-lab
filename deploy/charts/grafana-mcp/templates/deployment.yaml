@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "grafana-mcp.fullname" . }}
+  labels:
+    {{- include "grafana-mcp.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "grafana-mcp.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "grafana-mcp.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: grafana-mcp
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - -t
+            - {{ .Values.mcp.transport | quote }}
+            - --address
+            - {{ .Values.mcp.address | quote }}
+            - --log-level
+            - {{ .Values.mcp.logLevel | quote }}
+            {{- if .Values.mcp.metrics }}
+            - --metrics
+            {{- end }}
+            {{- if .Values.mcp.disableWrite }}
+            - --disable-write
+            {{- end }}
+            {{- if .Values.mcp.enabledTools }}
+            - --enabled-tools
+            - {{ .Values.mcp.enabledTools | quote }}
+            {{- end }}
+            {{- range .Values.mcp.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: GRAFANA_URL
+              value: {{ .Values.grafana.url | quote }}
+            - name: GRAFANA_SERVICE_ACCOUNT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.grafana.existingSecret }}
+                  key: {{ .Values.grafana.tokenKey }}
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

@@ -1,0 +1,32 @@
+replicaCount: 1
+
+image:
+  repository: grafana/mcp-grafana
+  tag: latest
+  pullPolicy: IfNotPresent
+
+grafana:
+  url: http://kube-prometheus-stack-grafana.observability:80
+  existingSecret: grafana-mcp-token
+  tokenKey: token
+
+mcp:
+  transport: streamable-http
+  address: :8000
+  logLevel: info
+  metrics: true
+  disableWrite: false
+  enabledTools: ""
+  extraArgs: []
+
+service:
+  type: ClusterIP
+  port: 8000
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+

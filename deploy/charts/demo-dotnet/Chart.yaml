@@ -1,0 +1,7 @@
+apiVersion: v2
+name: demo-dotnet
+description: Instrumented .NET demo application for Prometheus, Loki and Tempo
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+

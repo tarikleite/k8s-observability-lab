@@ -1,0 +1,153 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: alloy-ebpf
+  namespace: argocd
+spec:
+  project: observability
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: alloy
+    targetRevision: 1.8.0
+    helm:
+      releaseName: alloy-ebpf
+      valuesObject:
+        fullnameOverride: alloy-ebpf
+        alloy:
+          stabilityLevel: public-preview
+          configMap:
+            create: true
+            content: |
+              discovery.kubernetes "pods" {
+                role = "pod"
+
+                selectors {
+                  role = "pod"
+                  field = "spec.nodeName=" + sys.env("HOST_NODE_NAME")
+                }
+              }
+
+              discovery.relabel "local_pods" {
+                targets = discovery.kubernetes.pods.targets
+
+                rule {
+                  action = "drop"
+                  regex = "Succeeded|Failed"
+                  source_labels = ["__meta_kubernetes_pod_phase"]
+                }
+
+                rule {
+                  action = "replace"
+                  regex = "containerd://(.+)"
+                  replacement = "$1"
+                  source_labels = ["__meta_kubernetes_pod_container_id"]
+                  target_label = "__container_id__"
+                }
+
+                rule {
+                  action = "replace"
+                  regex = "(.*)@(.*)"
+                  replacement = "ebpf/${1}/${2}"
+                  separator = "@"
+                  source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_name"]
+                  target_label = "service_name"
+                }
+
+                rule {
+                  action = "labelmap"
+                  regex = "__meta_kubernetes_pod_label_(.+)"
+                }
+
+                rule {
+                  action = "replace"
+                  source_labels = ["__meta_kubernetes_namespace"]
+                  target_label = "namespace"
+                }
+
+                rule {
+                  action = "replace"
+                  source_labels = ["__meta_kubernetes_pod_name"]
+                  target_label = "pod"
+                }
+
+                rule {
+                  action = "replace"
+                  source_labels = ["__meta_kubernetes_pod_container_name"]
+                  target_label = "container"
+                }
+
+                rule {
+                  action = "replace"
+                  source_labels = ["__meta_kubernetes_pod_node_name"]
+                  target_label = "node"
+                }
+              }
+
+              pyroscope.write "pyroscope" {
+                endpoint {
+                  url = "http://pyroscope:4040"
+                }
+              }
+
+              pyroscope.ebpf "local_pods" {
+                targets = discovery.relabel.local_pods.output
+                forward_to = [pyroscope.write.pyroscope.receiver]
+                sample_rate = 19
+              }
+          extraEnv:
+            - name: HOST_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          mounts:
+            extra:
+              - name: sys-kernel-debug
+                mountPath: /sys/kernel/debug
+              - name: sys-kernel-tracing
+                mountPath: /sys/kernel/tracing
+              - name: modules
+                mountPath: /lib/modules
+                readOnly: true
+              - name: symb-cache
+                mountPath: /tmp/symb-cache
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+        controller:
+          type: daemonset
+          hostPID: true
+          volumes:
+            extra:
+              - name: sys-kernel-debug
+                hostPath:
+                  path: /sys/kernel/debug
+                  type: DirectoryOrCreate
+              - name: sys-kernel-tracing
+                hostPath:
+                  path: /sys/kernel/tracing
+                  type: DirectoryOrCreate
+              - name: modules
+                hostPath:
+                  path: /lib/modules
+                  type: DirectoryOrCreate
+              - name: symb-cache
+                emptyDir: {}
+        serviceMonitor:
+          enabled: true
+          additionalLabels:
+            release: kube-prometheus-stack
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

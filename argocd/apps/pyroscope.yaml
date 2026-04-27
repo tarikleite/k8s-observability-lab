@@ -1,0 +1,47 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pyroscope
+  namespace: argocd
+spec:
+  project: observability
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: pyroscope
+    targetRevision: 2.0.1
+    helm:
+      releaseName: pyroscope
+      valuesObject:
+        alloy:
+          enabled: false
+        agent:
+          enabled: false
+        minio:
+          enabled: false
+        pyroscope:
+          disableSelfProfile: true
+          extraArgs:
+            log.level: info
+            pyroscopedb.max-block-duration: 30m
+          persistence:
+            enabled: false
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+        serviceMonitor:
+          enabled: true
+          labels:
+            release: kube-prometheus-stack
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+

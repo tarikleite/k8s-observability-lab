@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-dotnet
+  namespace: argocd
+spec:
+  project: demo
+  source:
+    repoURL: https://github.com/CHANGE_ME/k8s-argo-grafana.git
+    targetRevision: main
+    path: deploy/charts/demo-dotnet
+    helm:
+      releaseName: demo-dotnet
+      valuesObject:
+        image:
+          repository: observability-demo-dotnet
+          tag: "0.1.0"
+          pullPolicy: IfNotPresent
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+

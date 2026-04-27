@@ -1,0 +1,27 @@
+# Local binaries and generated files
+kubectl
+*.exe
+*.log
+
+# Kubernetes/local credentials
+kubeconfig*
+*.kubeconfig
+.kube/
+
+# Environment files and secrets
+.env
+.env.*
+*.secret
+*.token
+
+# Build outputs
+bin/
+obj/
+out/
+publish/
+
+# IDE/local metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
